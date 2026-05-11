@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>GrowTracker Pro</title>
+    <style>
+        :root { --primary: #2e7d32; --accent: #fbc02d; --bg: #f1f8e9; --text: #1b5e20; --alert: #d32f2f; --feedback: #e3f2fd; }
+        body { font-family: -apple-system, system-ui; background: var(--bg); color: var(--text); margin: 0; padding: 15px; padding-bottom: 50px; }
+        .card { background: white; padding: 15px; border-radius: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        label { font-size: 11px; font-weight: bold; display: block; margin-top: 10px; text-transform: uppercase; color: #666; }
+        input, select, textarea, button { width: 100%; padding: 12px; margin: 5px 0; border-radius: 8px; border: 1px solid #ddd; box-sizing: border-box; font-size: 16px; }
+        button { background: var(--primary); color: white; border: none; font-weight: bold; margin-top: 10px; cursor: pointer; }
+        .autocomplete-results { position: absolute; top: 100%; left: 0; right: 0; background: white; border: 1px solid #ccc; z-index: 1000; max-height: 200px; overflow-y: auto; display: none; }
+        .autocomplete-results div { padding: 12px; border-bottom: 1px solid #eee; cursor: pointer; }
+        .plant-item { border-left: 8px solid var(--primary); padding: 15px; margin-bottom: 20px; background: #fff; border-radius: 0 15px 15px 0; position: relative; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+        .badge { background: #e8f5e9; padding: 4px 10px; border-radius: 8px; font-weight: bold; color: var(--primary); font-size: 11px; display: inline-block; margin: 2px; }
+        .timer-badge { background: #e0f2f1; color: #00796b; padding: 8px; border-radius: 8px; font-size: 12px; font-weight: bold; display: block; margin-top: 10px; text-align: center; border: 1px solid #b2dfdb; }
+        .timer-alert { background: #ffebee; color: #c62828; border: 1px solid #ef9a9a; }
+        .feedback-box { background: var(--feedback); border-left: 4px solid #1e88e5; padding: 12px; border-radius: 5px; margin-top: 10px; font-size: 13px; color: #0d47a1; line-height: 1.4; }
+        .rec-box { background: #fffde7; border: 1px solid #fbc02d; padding: 10px; border-radius: 8px; margin: 10px 0; font-size: 12px; }
+        .history-list { margin-top: 10px; padding: 10px; background: #fafafa; border-radius: 8px; max-height: 150px; overflow-y: auto; font-size: 11px; }
+        .btn-group { display: flex; gap: 5px; }
+        .btn-small { flex: 1; font-size: 11px; padding: 10px; background: #546e7a; margin: 0; }
+        .active-timer { background: #1b5e20 !important; border: 2px solid gold; }
+    </style>
+</head>
+<body>
+
+    <h2 style="text-align:center; color:var(--primary);">🌿 GrowTracker Pro</h2>
+
+    <div class="card">
+        <strong>Add New Plant</strong>
+        <div style="position:relative;">
+            <input type="text" id="strainInput" placeholder="Search strain database..." autocomplete="off">
+            <div id="results" class="autocomplete-results"></div>
+        </div>
+        <button onclick="addPlant()">Add to Garden</button>
+    </div>
+
+    <div id="plantList"></div>
+
+    <script>
+        const strainDB = [
+            { name: "Blueberry Auto (Ice Head Seeds)", ph: 6.1, harvest: 65 },
+            { name: "Magnum XL Auto (Dr.Tricome)", ph: 6.4, harvest: 75 },
+            { name: "Auto Jack x Auto Critical (Ice Head Seeds)", ph: 6.2, harvest: 70 },
+            { name: "Amnesia Haze", ph: 6.3, harvest: 84 },
+            { name: "Girl Scout Cookies (GSC)", ph: 6.3, harvest: 70 },
+            { name: "Northern Lights", ph: 6.2, harvest: 60 }
+        ];
+
+        let plants = JSON.parse(localStorage.getItem('growProData')) || [];
+
+        const input = document.getElementById('strainInput');
+        const results = document.getElementById('results');
+        input.addEventListener('input', () => {
+            const val = input.value.toLowerCase();
+            results.innerHTML = '';
+            if (val.length < 1) { results.style.display = 'none'; return; }
+            strainDB.filter(s => s.name.toLowerCase().includes(val)).forEach(match => {
+                const item = document.createElement('div');
+                item.innerText = match.name;
+                item.onclick = () => { input.value = match.name; results.style.display = 'none'; };
+                results.appendChild(item);
+            });
+            results.style.display = 'block';
+        });
+
+        function analyzeLog(text, days) {
+            const t = text.toLowerCase();
+            let tips = [];
+
+            // Stage-Based Logic
+            if (days < 10) { // Seedling specific
+                if (t.includes("tall") || t.includes("stretch") || t.includes("thin")) 
+                    tips.push("🌱 SEEDLING ALERT: Plant is stretching! Move your lights 2-4 inches closer to prevent falling over.");
+                if (t.includes("slow")) 
+                    tips.push("🌱 GROWTH TIP: At this stage, growth is happening underground in the roots. Don't overwater!");
+            }
+
+            if (days > 45) { // Flower specific
+                if (t.includes("smell") || t.includes("odor")) 
+                    tips.push("🌸 FLOWER TIP: Terpenes are developing. Ensure your carbon filter is active and humidity is below 45%.");
+                if (t.includes("white hairs") || t.includes("pistils"))
+                    tips.push("🌸 STAGE INFO: Pistils turning brown/orange? You are likely 2-3 weeks from harvest.");
+                if (t.includes("amber") || t.includes("cloudy"))
+                    tips.push("🏁 HARVEST LOGIC: Cloudy trichomes = Peak THC. Amber = More body-stone/couchlock.");
+            }
+
+            // General Health Logic
+            if (t.includes("yellow tips")) tips.push("⚠️ NUTRIENT BURN: The tips of the leaves are 'burnt'. Back off the PK or Wide Load by 1ml.");
+            if (t.includes("yellow bottom")) tips.push("⚠️ NITROGEN NEED: Old leaves at the bottom yellowing usually means the plant needs more Nitrogen (Runtzyme).");
+            if (t.includes("purple") && t.includes("stem")) tips.push("❄️ TEMP/PH ALERT: Purple stems can be genetic, but often mean the night temps are too cold or there's a Phosphorus lockout.");
+            if (t.includes("spots")) tips.push("⚠️ CAL-MAG: Brown rusty spots usually indicate Calcium deficiency. Check pH is 6.0-6.4.");
+            if (t.includes("bugs") || t.includes("web") || t.includes("fly")) tips.push("🐜 PEST ALERT: Isolate the plant! Check under leaves for mites. Increase airflow.");
+            if (t.includes("curl") || t.includes("claw")) tips.push("⚠️ NITROGEN TOXICITY: Dark green leaves curling down? Too much Nitrogen. Flush with plain water.");
+
+            return tips.length > 0 ? "<b>🤖 Dola AI Analysis:</b><br>" + tips.join("<br><br>") : null;
+        }
+
+        function getInfo(days) {
+            if (days <= 3) return { stage: "Germination", rec: "Plain Water (pH 6.0)" };
+            if (days <= 17) return { stage: "Seedling", rec: "Runtzyme: 0.5ml/L" };
+            if (days <= 45) return { stage: "Vegetative", rec: "Runtzyme: 1ml/L" };
+            if (days <= 66) return { stage: "Early Flower", rec: "Runtzyme: 1ml, PK: 1ml, Wide Load: 1ml/L" };
+            return { stage: "Late Flower", rec: "Runtzyme: 1ml, PK: 2ml, Wide Load: 2ml, Climax: 2ml/L" };
+        }
+
+        function renderPlants() {
+            const list = document.getElementById('plantList');
+            list.innerHTML = '';
+            plants.forEach((p, i) => {
+                const days = Math.floor((new Date() - new Date(p.timestamp)) / 86400000);
+                const info = getInfo(days);
+                const feedback = p.history.length > 0 ? analyzeLog(p.history[0], days) : null;
+
+                list.innerHTML += `
+                    <div class="plant-item">
+                        <strong>${p.strain}</strong>
+                        <button onclick="deletePlant(${i})" style="float:right; border:none; background:none; color:#ccc; font-size:10px;">Remove</button>
+                        <div style="margin-top:5px;">
+                            <span class="badge">Day ${days}</span>
+                            <span class="badge" style="background:#fff3e0;">${p.totalCycle - days} Days to Harvest</span>
+                            <span class="badge" style="background:#e8f5e9;">${info.stage}</span>
+                        </div>
+                        <div id="timer-display-${i}" class="timer-badge">${p.nextFeed ? 'Updating...' : 'Set schedule below'}</div>
+                        <div class="rec-box"><strong>📋 Recommended Feed:</strong><br>${info.rec}</div>
+                        ${feedback ? `<div class="feedback-box">${feedback}</div>` : ''}
+                        <div class="btn-group">
+                            <button class="btn-small ${p.preferredInterval == 24 ? 'active-timer' : ''}" onclick="setTimer(${i}, 24)">24h Cycle</button>
+                            <button class="btn-small ${p.preferredInterval == 48 ? 'active-timer' : ''}" onclick="setTimer(${i}, 48)">48h Cycle</button>
+                        </div>
+                        <textarea id="note-${i}" placeholder="E.g. Plant looks tall, seeing white hairs..." style="height:60px;"></textarea>
+                        <button onclick="saveUpdate(${i})" style="width:100%;">Log Update & Analyze</button>
+                        <div class="history-list">${p.history.map(h => `<div>${h}</div>`).join('') || 'No logs recorded.'}</div>
+                    </div>`;
+            });
+            updateTimers();
+        }
+
+        function updateTimers() {
+            plants.forEach((p, i) => {
+                const display = document.getElementById(`timer-display-${i}`);
+                if (!display || !p.nextFeed) return;
+                const left = new Date(p.nextFeed) - new Date();
+                if (left <= 0) { display.innerText = "🚨 WATERING OVERDUE"; display.classList.add('timer-alert'); }
+                else { display.innerText = `⏳ Next Feed: ${Math.floor(left/3600000)}h ${Math.floor((left%3600000)/60000)}m`; display.classList.remove('timer-alert'); }
+            });
+        }
+
+        function addPlant() {
+            if(!input.value) return;
+            const match = strainDB.find(s => s.name === input.value) || { harvest: 70 };
+            plants.push({ strain: input.value, timestamp: new Date().toISOString(), totalCycle: match.harvest, history: [], nextFeed: null, preferredInterval: null });
+            save(); input.value = '';
+        }
+
+        function setTimer(i, h) {
+            plants[i].preferredInterval = h;
+            plants[i].nextFeed = new Date(new Date().getTime() + h * 60 * 60 * 1000).toISOString();
+            save();
+        }
+
+        function saveUpdate(i) {
+            const note = document.getElementById(`note-${i}`).value;
+            if(!note) return;
+            const timestamp = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+            plants[i].history.unshift(`${timestamp}: ${note}`);
+            if (plants[i].preferredInterval) setTimer(i, plants[i].preferredInterval);
+            save();
+        }
+
+        function deletePlant(i) { if(confirm("Remove?")) { plants.splice(i,1); save(); } }
+        function save() { localStorage.setItem('growProData', JSON.stringify(plants)); renderPlants(); }
+        setInterval(updateTimers, 60000);
+        renderPlants();
+    </script>
+</body>
+</html>
